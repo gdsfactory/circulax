@@ -535,4 +535,5 @@ def phase_shifter_factory(
     return component(
         ports=("anode", "cathode", "o1", "o2"),
         states=("a_forward", "a_reverse", "m_forward", "m_reverse"),
+        complex_signals=("o1", "o2", "a_forward", "a_reverse", "m_forward", "m_reverse"),
     )(physics)

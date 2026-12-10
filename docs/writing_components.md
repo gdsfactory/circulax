@@ -131,6 +131,31 @@ DC and singular limits:
 
 ---
 
+## Optional real/complex layout for source interchange
+
+`@component` and `@source` accept `complex_signals`, a tuple of declared port or
+state names whose baseband values need real and imaginary coordinates when
+exported to a real-valued equation compiler. Other signals use one real coordinate
+in that declared layout. For example, a mixed optical/thermal component can declare:
+
+```python
+@component(
+    ports=("optical", "heater"),
+    states=("temperature",),
+    complex_signals=("optical",),
+)
+def Mixed(signals, resistance=100.0):
+    return {"optical": signals.optical, "heater": signals.heater / resistance,
+            "temperature": signals.temperature}, {}
+```
+
+This optional metadata carries no units or voltage/current classification. It does
+not change native solver dtype selection, the equations, or their derivatives.
+It describes baseband coordinates, not the complex phasors of AC analysis, and is
+independent of `holomorphic`. Unknown or duplicate names fail at declaration time.
+The built-in optical models declare their layouts, keeping electrical, thermal
+and carrier states real where appropriate.
+
 ## `@source` — Time-Dependent Sources
 
 For components that vary with time (AC sources, pulse generators, modulated optical sources). Injects `t` as the second argument.

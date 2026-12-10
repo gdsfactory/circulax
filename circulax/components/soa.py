@@ -76,8 +76,13 @@ def stimulated_power(gain: ArrayLike, loss: ArrayLike, input_power: ArrayLike) -
     return input_power * gain * exprel
 
 
-@component(ports=("anode", "cathode", "optical_in", "optical_out"), states=("v_j", "h", "i_out"), holomorphic=False)
-def SemiconductorOpticalAmplifier(  # noqa: PLR0917 -- component parameters are declared as model fields
+@component(
+    ports=("anode", "cathode", "optical_in", "optical_out"),
+    states=("v_j", "h", "i_out"),
+    holomorphic=False,
+    complex_signals=("optical_in", "optical_out", "i_out"),
+)
+def SemiconductorOpticalAmplifier(
     signals: Signals,
     length_um: float = 600.0,
     width_um: float = 2.0,

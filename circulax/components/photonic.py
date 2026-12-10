@@ -14,7 +14,7 @@ from circulax.s_transforms import fdomain_component, s_to_y
 # ===========================================================================
 
 
-@component(ports=("p1", "p2"), holomorphic=True)
+@component(ports=("p1", "p2"), holomorphic=True, complex_signals=("p1", "p2"))
 def OpticalWaveguide(
     signals: Signals,
     length_um: float = 100.0,
@@ -67,7 +67,7 @@ def OpticalWaveguide(
     return {"p1": i_vec[0], "p2": i_vec[1]}, {}
 
 
-@component(ports=("p1", "p2"), states=("i_p2",))
+@component(ports=("p1", "p2"), states=("i_p2",), complex_signals=("p1", "p2", "i_p2"))
 def OpticalDelayLine(
     signals: Signals,
     length_um: float = 100.0,
@@ -155,7 +155,7 @@ def delay_line_fdomain(
     return s_to_y(S)
 
 
-@component(ports=("grating", "waveguide"), holomorphic=True)
+@component(ports=("grating", "waveguide"), holomorphic=True, complex_signals=("grating", "waveguide"))
 def Grating(
     signals: Signals,
     center_wavelength_nm: float = 1310.0,
@@ -194,7 +194,7 @@ def Grating(
     return {"grating": i_vec[0], "waveguide": i_vec[1]}, {}
 
 
-@component(ports=("p1", "p2", "p3"), holomorphic=True)
+@component(ports=("p1", "p2", "p3"), holomorphic=True, complex_signals=("p1", "p2", "p3"))
 def Splitter(signals: Signals, split_ratio: float = 0.5) -> PhysicsReturn:
     """Lossless asymmetric optical splitter (Y-junction) with a configurable power split ratio.
 
@@ -222,7 +222,7 @@ def Splitter(signals: Signals, split_ratio: float = 0.5) -> PhysicsReturn:
     return {"p1": i_vec[0], "p2": i_vec[1], "p3": i_vec[2]}, {}
 
 
-@component(ports=("p1", "p2", "p3", "p4"), holomorphic=True)
+@component(ports=("p1", "p2", "p3", "p4"), holomorphic=True, complex_signals=("p1", "p2", "p3", "p4"))
 def DirectionalCoupler(
     signals: Signals,
     coupling: float = 0.5,
@@ -280,6 +280,7 @@ def DirectionalCoupler(
     holomorphic=True,
     ac_source_stamp={"i_src": 1.0},
     ideal_voltage_constraint_ports=("p1", "p2"),
+    complex_signals=("p1", "p2", "i_src"),
 )
 def OpticalSource(signals: Signals, power: float = 1.0, phase: float = 0.0) -> PhysicsReturn:
     """Ideal CW optical source for DC and small-signal AC analysis.
@@ -305,6 +306,7 @@ def OpticalSource(signals: Signals, power: float = 1.0, phase: float = 0.0) -> P
     holomorphic=True,
     ac_source_stamp={"i_src": 1.0},
     ideal_voltage_constraint_ports=("p1", "p2"),
+    complex_signals=("p1", "p2", "i_src"),
 )
 def OpticalSourcePulse(
     signals: Signals,
@@ -342,7 +344,12 @@ def OpticalSourcePulse(
 # ===========================================================================
 
 
-@component(ports=("p1", "p2", "p3", "p4"), states=("i_top", "i_bot"), holomorphic=True)
+@component(
+    ports=("p1", "p2", "p3", "p4"),
+    states=("i_top", "i_bot"),
+    holomorphic=True,
+    complex_signals=("p1", "p2", "p3", "p4", "i_top", "i_bot"),
+)
 def TunableBeamSplitter(
     signals: Signals,
     theta: float = jnp.pi / 4,

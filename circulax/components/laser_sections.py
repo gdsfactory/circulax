@@ -24,7 +24,7 @@ def _waves(signals: Signals, left: object, right: object) -> dict:
     }
 
 
-@component(ports=("p1", "p2"), states=("a1", "a2"), holomorphic=True)
+@component(ports=("p1", "p2"), states=("a1", "a2"), holomorphic=True, complex_signals=("p1", "p2", "a1", "a2"))
 def OpticalInterface(signals: Signals, amplitude_reflection: float = 0.0, power_loss_db: float = 0.0) -> PhysicsReturn:
     """Reciprocal optical interface; r=i*rho, t=sqrt(1-rho²), common excess loss.
 
@@ -37,7 +37,7 @@ def OpticalInterface(signals: Signals, amplitude_reflection: float = 0.0, power_
     return _waves(signals, r * signals.a1 + t * signals.a2, t * signals.a1 + r * signals.a2), {}
 
 
-@component(ports=("p1", "p2"), states=("a1", "a2"), holomorphic=True)
+@component(ports=("p1", "p2"), states=("a1", "a2"), holomorphic=True, complex_signals=("p1", "p2", "a1", "a2"))
 def BidirectionalWaveguide(
     signals: Signals,
     length_m: float = 50e-6,
@@ -57,7 +57,12 @@ def BidirectionalWaveguide(
     return _waves(signals, transmission * past.a2, transmission * past.a1), {}
 
 
-@component(ports=("p1", "p2", "heater", "heater_return"), states=("a1", "a2", "temperature"), holomorphic=False)
+@component(
+    ports=("p1", "p2", "heater", "heater_return"),
+    states=("a1", "a2", "temperature"),
+    holomorphic=False,
+    complex_signals=("p1", "p2", "a1", "a2"),
+)
 def ThermoOpticPhaseShifter(
     signals: Signals,
     length_m: float = 100e-6,
@@ -91,7 +96,12 @@ def ThermoOpticPhaseShifter(
     return f, {"temperature": qt}
 
 
-@component(ports=("p1", "p2", "anode", "cathode"), states=("a1", "a2", "v_j", "h"), holomorphic=False)
+@component(
+    ports=("p1", "p2", "anode", "cathode"),
+    states=("a1", "a2", "v_j", "h"),
+    holomorphic=False,
+    complex_signals=("p1", "p2", "a1", "a2"),
+)
 def TravelingWaveGainCell(
     signals: Signals,
     length_m: float = 75e-6,
@@ -172,7 +182,12 @@ def sampled_bragg_grating(samples: int = 5) -> type[CircuitComponent]:
         raise ValueError(msg)
     states = ("a1", "a2", "temperature", *(f"{d}{j}" for j in range(samples) for d in ("f", "b")))
 
-    @component(ports=("p1", "p2", "heater", "heater_return"), states=states, holomorphic=False)
+    @component(
+        ports=("p1", "p2", "heater", "heater_return"),
+        states=states,
+        holomorphic=False,
+        complex_signals=("p1", "p2", *(name for name in states if name != "temperature")),
+    )
     def SampledBraggGrating(
         signals: Signals,
         spacing_m: float = 187.37028625e-6,
@@ -241,7 +256,12 @@ def sampled_grating_response(
     return reflection, transmission
 
 
-@component(ports=("p1", "p2", "p3", "p4"), states=("a1", "a2", "a3", "a4"), holomorphic=True)
+@component(
+    ports=("p1", "p2", "p3", "p4"),
+    states=("a1", "a2", "a3", "a4"),
+    holomorphic=True,
+    complex_signals=("p1", "p2", "p3", "p4", "a1", "a2", "a3", "a4"),
+)
 def OpticalDirectionalCoupler(signals: Signals, power_coupling: float = 0.2) -> PhysicsReturn:
     """Reciprocal unitary four-port coupler, suitable for connecting ring loops.
 
@@ -258,7 +278,13 @@ def OpticalDirectionalCoupler(signals: Signals, power_coupling: float = 0.2) -> 
     }, {}
 
 
-@source(ports=("p1", "p2"), states=("branch",), holomorphic=True, ac_source_stamp={"branch": 2.0})
+@source(
+    ports=("p1", "p2"),
+    states=("branch",),
+    holomorphic=True,
+    ac_source_stamp={"branch": 2.0},
+    complex_signals=("p1", "p2", "branch"),
+)
 def MatchedOpticalPulse(
     signals: Signals, t: float, power_w: float = 1e-12, start_s: float = 10e-12, duration_s: float = 30e-12
 ) -> PhysicsReturn:
@@ -272,7 +298,7 @@ def MatchedOpticalPulse(
     return {"p1": signals.branch, "p2": -signals.branch, "branch": signals.p1 - signals.p2 - 2 * field - signals.branch}, {}
 
 
-@component(ports=("p1",), holomorphic=True)
+@component(ports=("p1",), holomorphic=True, complex_signals=("p1",))
 def MatchedOpticalLoad(signals: Signals) -> PhysicsReturn:
     """Absorb a wave at unit reference impedance; no incident optical field."""
     return {"p1": signals.p1}, {}

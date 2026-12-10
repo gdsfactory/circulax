@@ -123,6 +123,7 @@ class CircuitComponent(eqx.Module):
 
     ports: ClassVar[tuple[str, ...]] = ()
     states: ClassVar[tuple[str, ...]] = ()
+    complex_signals: ClassVar[tuple[str, ...]] = ()
 
     _uses_time: ClassVar[bool] = False
     _is_fdomain: ClassVar[bool] = False
@@ -313,6 +314,7 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
     holomorphic: bool = False,
     ac_source_stamp: dict[str, float] | None = None,
     ideal_voltage_constraint_ports: tuple[str, ...] = (),
+    complex_signals: tuple[str, ...] = (),
 ) -> type[CircuitComponent]:
     """Compile a physics function into a :class:`CircuitComponent` subclass.
 
@@ -335,6 +337,11 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
             physics function accepts a time argument ``t``.
         amplitude_param: Name of the parameter representing the source
             amplitude for DC homotopy stepping.  Empty string for passives.
+        setup_fn: Optional parameter preparation function.
+        differentiable_params: Optional names of differentiable parameters.
+        holomorphic: Whether the physics is complex-differentiable.
+        complex_signals: Optional complex-valued port/state names for source
+            interchange; does not change native evaluation.
         ac_source_stamp: Local residual row names mapped to unit AC RHS
             coefficients, independent of DC stepping parameters.
         ideal_voltage_constraint_ports: Terminals constrained by an independent
@@ -359,6 +366,14 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
             not in ``ports``.
 
     """
+    if (
+        not isinstance(complex_signals, tuple)
+        or any(not isinstance(name, str) for name in complex_signals)
+        or len(set(complex_signals)) != len(complex_signals)
+        or set(complex_signals) - set(ports + states)
+    ):
+        msg = f"{fn.__name__}: complex_signals must list distinct declared ports/states"
+        raise ValueError(msg)
     overlap = set(ports) & set(states)
     if overlap:
         names = ", ".join(sorted(overlap))
@@ -605,6 +620,7 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
         "__annotations__": annotations,
         "ports": ports,
         "states": states,
+        "complex_signals": complex_signals,
         "_fast_physics": staticmethod(_fast_physics),
         "_invoke_physics": _invoke_physics,
         "_uses_time": uses_time,
@@ -648,6 +664,8 @@ def component(
     holomorphic: bool = False,
     ac_source_stamp: dict[str, float] | None = None,
     ideal_voltage_constraint_ports: tuple[str, ...] = (),
+    *,
+    complex_signals: tuple[str, ...] = (),
 ) -> Any:
     """Decorator for defining a time-independent circuit component.
 
@@ -675,6 +693,10 @@ def component(
             ``{"p1": "P", "p2": "N"}``. Lets integrators (e.g. Mosaic/kfnetlist)
             reuse this component's physics under their own port-naming
             convention without redefining it.
+        complex_signals: Optional declaration of complex-valued ports/states for
+            source interchange and real-block compilation. Unlisted signals are
+            real in this declared layout. This metadata does not change native
+            solver dtype selection, units, equations or differentiation.
         holomorphic: If ``True``, the component's physics function is
             holomorphic (complex-differentiable), enabling the faster N×N
             Wirtinger AC solve.  Defaults to ``False`` (safe: the full 2N×2N
@@ -705,6 +727,7 @@ def component(
         holomorphic=holomorphic,
         ac_source_stamp=ac_source_stamp,
         ideal_voltage_constraint_ports=ideal_voltage_constraint_ports,
+        complex_signals=complex_signals,
     )
 
 
@@ -716,6 +739,8 @@ def source(
     holomorphic: bool = False,
     ac_source_stamp: dict[str, float] | None = None,
     ideal_voltage_constraint_ports: tuple[str, ...] = (),
+    *,
+    complex_signals: tuple[str, ...] = (),
 ) -> Any:
     """Decorator for defining a time-dependent circuit component.
 
@@ -735,6 +760,10 @@ def source(
         port_aliases: Optional mapping from a canonical port name to one or
             more alternate names a netlist may use instead. See
             :func:`component`.
+        complex_signals: Optional declaration of complex-valued ports/states for
+            source interchange and real-block compilation. Unlisted signals are
+            real in this declared layout. This metadata does not change native
+            solver dtype selection, units, equations or differentiation.
         holomorphic: If ``True``, the component's physics is holomorphic.
             Defaults to ``False`` (safe).  See :func:`component`.
         ac_source_stamp: Local residual row names mapped to unit AC RHS
@@ -764,4 +793,5 @@ def source(
         holomorphic=holomorphic,
         ac_source_stamp=ac_source_stamp,
         ideal_voltage_constraint_ports=ideal_voltage_constraint_ports,
+        complex_signals=complex_signals,
     )
