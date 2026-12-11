@@ -4,6 +4,7 @@
     * [Small-Signal Analysis](small_signal.md)
     * [Transient Simulation](transient.md)
     * [Waveform Sources](waveform_sources.md)
+    * [Frequency-Domain Sources](fdomain_sources.md)
     * [Rational Model Enforcement](rational_model_enforcement.md)
     * [Fitting API](fitting_api.md)
     * [Harmonic Balance](harmonic_balance.md)

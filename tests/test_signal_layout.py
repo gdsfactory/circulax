@@ -48,7 +48,7 @@ def test_invalid_layout_fails_during_declaration(decorator: Callable[..., Any], 
 def test_mixed_models_describe_fields_without_promoting_real_physical_states() -> None:
     assert Resistor.complex_signals == ()
     assert ThermoOpticPhaseShifter.complex_signals == ("p1", "p2", "a1", "a2")
-    assert SemiconductorOpticalAmplifier.complex_signals == ("optical_in", "optical_out", "i_out")
+    assert SemiconductorOpticalAmplifier.complex_signals == ("optical_in", "optical_out", "wave_optical_in", "wave_optical_out")
     assert "temperature" not in ThermoOpticPhaseShifter.complex_signals
     assert "h" not in SemiconductorOpticalAmplifier.complex_signals
 

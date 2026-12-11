@@ -26,7 +26,7 @@ from circulax.components.phase_shifter import (
     pn_diode,
     tabulated,
 )
-from circulax.components.photonic import OpticalDelayLine, delay_line_fdomain
+from circulax.components.photonic import OpticalDelayLine, delay_line_fdomain, delay_line_scattering
 from circulax.components.soa import SemiconductorOpticalAmplifier
 from circulax.components.transmission_line import (
     RLGCTransmissionLine,
@@ -63,6 +63,7 @@ __all__ = [
     "characteristic_rlgc_transmission_line",
     "charge_from_capacitance_table",
     "delay_line_fdomain",
+    "delay_line_scattering",
     "delta_neff_from_vpil",
     "depletion_charge",
     "diode_current",
