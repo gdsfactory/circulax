@@ -313,7 +313,7 @@ Drive: 112 Gbaud; Gaussian -3 dB bandwidth: 84 GHz
 </span><span id=__span-5-45><a href=#__codelineno-5-45 id=__codelineno-5-45 name=__codelineno-5-45></a>    <span class=n>xlabel</span><span class=o>=</span><span class=s2>"Time (UI, unshifted)"</span><span class=p>,</span> <span class=n>ylabel</span><span class=o>=</span><span class=s2>"(Circulax - reference) / input power"</span><span class=p>,</span> <span class=n>title</span><span class=o>=</span><span class=s2>"Circuit error relative to convolution"</span>
 </span><span id=__span-5-46><a href=#__codelineno-5-46 id=__codelineno-5-46 name=__codelineno-5-46></a><span class=p>)</span>
 </span><span id=__span-5-47><a href=#__codelineno-5-47 id=__codelineno-5-47 name=__codelineno-5-47></a><span class=n>plt</span><span class=o>.</span><span class=n>show</span><span class=p>()</span>
-</span></code></pre></div> <div class="language-text highlight"><pre><span></span><code>E1111 10:39:30.648541    7247 slow_operation_alarm.cc:73] Constant folding an instruction is taking &gt; 1s:
+</span></code></pre></div> <div class="language-text highlight"><pre><span></span><code>E1211 11:13:36.407193    7091 slow_operation_alarm.cc:73] Constant folding an instruction is taking &gt; 1s:
 
   %sort.4 = (s32[77216]{0}, s32[77216]{0}, s64[77216]{0}) sort(%constant.631, %constant.630, %iota.195), dimensions={0}, is_stable=true, to_apply=%region_36.66, metadata={op_name="jit(fixed_point)/while/body/jit(_solve_with_symbol_jit)/jit(lexsort)/sort" source_file="/home/runner/work/circulax/circulax/circulax/solvers/linear.py" source_line=510 source_end_line=516 source_column=19 source_end_column=9}
 
@@ -322,7 +322,7 @@ This isn't necessarily a bug; constant-folding is inherently a trade-off between
 If you'd like to file a bug, run with envvar XLA_FLAGS=--xla_dump_to=/tmp/foo and attach the results.
 
 
-E1111 10:39:31.799007    7150 slow_operation_alarm.cc:140] The operation took 2.150561297s
+E1211 11:13:37.083342    7056 slow_operation_alarm.cc:140] The operation took 1.676240935s
 Constant folding an instruction is taking &gt; 1s:
 
   %sort.4 = (s32[77216]{0}, s32[77216]{0}, s64[77216]{0}) sort(%constant.631, %constant.630, %iota.195), dimensions={0}, is_stable=true, to_apply=%region_36.66, metadata={op_name="jit(fixed_point)/while/body/jit(_solve_with_symbol_jit)/jit(lexsort)/sort" source_file="/home/runner/work/circulax/circulax/circulax/solvers/linear.py" source_line=510 source_end_line=516 source_column=19 source_end_column=9}
