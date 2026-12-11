@@ -64,10 +64,9 @@ def mirror_power_balance(
 
 
 @component(
-    ports=("incident", "reflected", "tap", "heater", "heater_return"),
-    states=("m", "temperature", "i_reflected", "i_tap"),
+    ports={"incident": complex, "reflected": complex, "tap": complex, "heater": float, "heater_return": float},
+    states={"m": complex, "temperature": float, "i_reflected": complex, "i_tap": complex},
     holomorphic=False,
-    complex_signals=("incident", "reflected", "tap", "m", "i_reflected", "i_tap"),
 )
 def ThermalReflector(
     signals: Signals,

@@ -99,20 +99,22 @@ def traveling_wave_laser(segments: int = 8, *, tunable_mirrors: bool = False) ->
     if not isinstance(segments, int) or segments < 1:
         msg = "segments must be a positive integer"
         raise ValueError(msg)
-    states = ("v_j", "i_left", "i_right", *(f"{kind}{j}" for j in range(segments) for kind in ("f", "b", "h")))
+    states = {
+        "v_j": float,
+        "i_left": complex,
+        "i_right": complex,
+        **{f"{kind}{j}": float if kind == "h" else complex for j in range(segments) for kind in ("f", "b", "h")},
+    }
 
-    ports = ("anode", "cathode", "seed", "left", "right")
+    ports = {"anode": float, "cathode": float, "seed": complex, "left": complex, "right": complex}
     if tunable_mirrors:
-        ports += ("heater_phase", "heater_filter", "heater_return")
-        states += ("temperature_phase", "temperature_filter", "mirror_right")
+        ports.update(heater_phase=float, heater_filter=float, heater_return=float)
+        states.update(temperature_phase=float, temperature_filter=float, mirror_right=complex)
 
     @component(
         ports=ports,
         states=states,
         holomorphic=False,
-        complex_signals=("seed", "left", "right", "i_left", "i_right")
-        + tuple(f"{kind}{j}" for j in range(segments) for kind in ("f", "b"))
-        + (("mirror_right",) if tunable_mirrors else ()),
     )
     def TravelingWaveLaser(
         signals: Signals,
@@ -236,7 +238,7 @@ TravelingWaveLaser = traveling_wave_laser()
 TunableTravelingWaveLaser = traveling_wave_laser(tunable_mirrors=True)
 
 
-@source(ports=("out",), states=("branch",), holomorphic=True, complex_signals=("out", "branch"))
+@source(ports={"out": complex}, states={"branch": complex}, holomorphic=True)
 def CoherentSeed(
     signals: Signals,
     t: float,

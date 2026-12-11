@@ -345,7 +345,7 @@ class JunctionModel:
             return {"anode": current, "cathode": -current}, {"anode": charge, "cathode": -charge}
 
         _set_signature(physics, name, {"length_um": _RUNTIME_DEFAULTS["length_um"]}, self.parameters)
-        return component(ports=("anode", "cathode"))(physics)
+        return component(ports={"anode": float, "cathode": float})(physics)
 
 
 def junction_model(
@@ -533,7 +533,6 @@ def phase_shifter_factory(
 
     _set_signature(physics, name, _RUNTIME_DEFAULTS, tuple(merged.values()))
     return component(
-        ports=("anode", "cathode", "o1", "o2"),
-        states=("a_forward", "a_reverse", "m_forward", "m_reverse"),
-        complex_signals=("o1", "o2", "a_forward", "a_reverse", "m_forward", "m_reverse"),
+        ports={"anode": float, "cathode": float, "o1": complex, "o2": complex},
+        states={"a_forward": complex, "a_reverse": complex, "m_forward": complex, "m_reverse": complex},
     )(physics)

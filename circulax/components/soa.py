@@ -77,10 +77,9 @@ def stimulated_power(gain: ArrayLike, loss: ArrayLike, input_power: ArrayLike) -
 
 
 @component(
-    ports=("anode", "cathode", "optical_in", "optical_out"),
-    states=("v_j", "h", "wave_optical_in", "wave_optical_out"),
+    ports={"anode": float, "cathode": float, "optical_in": complex, "optical_out": complex},
+    states={"v_j": float, "h": float, "wave_optical_in": complex, "wave_optical_out": complex},
     holomorphic=False,
-    complex_signals=("optical_in", "optical_out", "wave_optical_in", "wave_optical_out"),
 )
 def SemiconductorOpticalAmplifier(
     signals: Signals,
