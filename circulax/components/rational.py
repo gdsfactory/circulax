@@ -151,11 +151,47 @@ def rational_component(
     return cls
 
 
+def rational_admittance(
+    f: float,
+    *,
+    ss_A: jax.Array,
+    ss_B: jax.Array,
+    ss_C: jax.Array,
+    ss_D: jax.Array,
+    ss_E: jax.Array,
+) -> jax.Array:
+    """Evaluate rational Y(s) = C diag(1/(s-A)) B + D + s E.
+
+    ``f`` is signed signal frequency in Hz, not an optical carrier, and
+    ``s=j*2*pi*f``. Returns the complex admittance in siemens: rows are
+    currents into the device, columns terminal voltages, both ordered
+    p1, p2, ... . There is no wave normalization or reference impedance.
+
+    Arrays retain complex values: A is a diagonal pole vector (Ns,), B has
+    shape (Ns,Np), C (Np,Ns), and D/E (Np,Np). Use functools.partial to bind
+    fixed arrays for tracing or artifact preparation. No symmetry is imposed
+    on arbitrary complex coefficients. The component factory checks shapes;
+    direct callers supply compatible arrays.
+    """
+    s = 1j * 2.0 * jnp.pi * f
+    resolvent = 1.0 / (s - ss_A)
+    return ss_C @ (resolvent[:, None] * ss_B) + ss_D + s * ss_E
+
+
 def rational_fdomain_component(
     ss: Any,
     name: str = "RationalFdomainModel",
 ) -> type[CircuitComponent]:
     """Create a frequency-domain oracle component from a rational-fitting SSModel.
+
+    Evaluates Y(s) = C diag(1/(s-A)) B + D + s E at s=j2*pi*f.
+    ``f`` is signed signal frequency in Hz. Rows are currents into the device,
+    columns terminal voltages, both ordered p1, p2, ... . A has shape (Ns,),
+    B (Ns, Np), C (Np, Ns), D and E (Np, Np), with complex values preserved.
+    :func:`rational_admittance` exposes the same law with explicit array arguments;
+    instance ss_A/B/C/D/E fields remain settable. No S conversion is involved.
+    Real-signal symmetry requires real or conjugate-paired coefficients and is
+    not imposed on arbitrary complex models.
 
     Evaluates H(j2*pi*f) directly. Works in AC sweep and harmonic balance
     but not transient. Used as a test reference for rational_component.
@@ -174,18 +210,24 @@ def rational_fdomain_component(
     D_val = jnp.array(np.asarray(ss.D, dtype=np.complex128))
     E_val = jnp.array(np.asarray(ss.E, dtype=np.complex128))
 
+    if D_val.ndim != 2 or D_val.shape[0] == 0 or D_val.shape[0] != D_val.shape[1]:
+        msg = "D must be a nonempty square port matrix"
+        raise ValueError(msg)
+    n_ports = D_val.shape[0]
+    if (
+        A_val.ndim != 1
+        or B_val.shape != (A_val.size, n_ports)
+        or C_val.shape != (n_ports, A_val.size)
+        or E_val.shape != D_val.shape
+    ):
+        msg = "Expected A (Ns,), B (Ns,Np), C (Np,Ns), D/E (Np,Np)"
+        raise ValueError(msg)
+
     Nc = D_val.shape[0]
     ports = tuple(f"p{i + 1}" for i in range(Nc))
 
     def _fast_physics(f: float, args: Any) -> jnp.ndarray:
-        ss_A = _extract_param(args, "ss_A")
-        ss_B = _extract_param(args, "ss_B")
-        ss_C = _extract_param(args, "ss_C")
-        ss_D = _extract_param(args, "ss_D")
-        ss_E = _extract_param(args, "ss_E")
-        s = 1j * 2.0 * jnp.pi * f
-        resolvent = 1.0 / (s - ss_A)
-        return ss_C @ (resolvent[:, None] * ss_B) + ss_D + s * ss_E
+        return rational_admittance(f, **{key: _extract_param(args, key) for key in ("ss_A", "ss_B", "ss_C", "ss_D", "ss_E")})
 
     @classmethod
     def solver_call(cls, f: float, args: Any) -> jnp.ndarray:
