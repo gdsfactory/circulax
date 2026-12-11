@@ -7,6 +7,7 @@ import jax.nn as jnn
 import jax.numpy as jnp
 
 from circulax.components.base_component import PhysicsReturn, Signals, component, source
+from circulax.fdomain import FdomainSource
 from circulax.s_transforms import fdomain_component, s_to_y
 
 # ===========================================================================
@@ -116,6 +117,29 @@ def OpticalDelayLine(
     return {"p1": 0.0, "p2": signals.i_p2, "i_p2": constraint}, {}
 
 
+def delay_line_scattering(
+    f: float,
+    length_um: float = 100.0,
+    loss_dB_cm: float = 1.0,
+    n_group: float = 4.0,
+) -> jnp.ndarray:
+    """Return the reciprocal delay line's original S matrix, before conversion.
+
+    Ports are ordered (p1, p2), rows outgoing and columns incident waves.
+    The common reference impedance is 1 ohm with power-wave normalization.
+    ``f`` is signed signal frequency in Hz, not an optical carrier. The
+    transmission is ``10**(-loss_dB_cm*length_um/10000/20) * exp(-j*2*pi*f*tau)``
+    with ``tau = length_um*n_group/c``. Carrier phase is excluded. Zero length
+    and lossless DC are valid ideal through connections in this representation.
+    """
+    c_um_per_s = 2.99792458e14
+    loss_val = loss_dB_cm * (length_um / 10000.0)
+    T_mag = 10.0 ** (-loss_val / 20.0)
+    tau = (length_um * n_group) / c_um_per_s
+    T = T_mag * jnp.exp(-1j * 2.0 * jnp.pi * f * tau)
+    return jnp.array([[0.0, T], [T, 0.0]], dtype=jnp.complex128)
+
+
 @fdomain_component(ports=("p1", "p2"))
 def delay_line_fdomain(
     f: float,
@@ -146,13 +170,14 @@ def delay_line_fdomain(
             ``tau = length_um * n_group / c``. Defaults to ``4.0``.
 
     """
-    c_um_per_s = 2.99792458e14
-    loss_val = loss_dB_cm * (length_um / 10000.0)
-    T_mag = 10.0 ** (-loss_val / 20.0)
-    tau = (length_um * n_group) / c_um_per_s
-    T = T_mag * jnp.exp(-1j * 2.0 * jnp.pi * f * tau)
-    S = jnp.array([[0.0, T], [T, 0.0]], dtype=jnp.complex128)
-    return s_to_y(S)
+    return s_to_y(delay_line_scattering(f, length_um, loss_dB_cm, n_group))
+
+
+# Source interchange preserves the original real-reference S law. The native
+# component still returns legacy Y with s_to_y's historical complex default.
+delay_line_fdomain.fdomain_source = FdomainSource(
+    delay_line_scattering, ("p1", "p2"), "S", reference_impedance=1.0
+)
 
 
 @component(ports=("grating", "waveguide"), holomorphic=True)

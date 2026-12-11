@@ -4,6 +4,7 @@ from circulax._version import __version__
 from circulax.circuit import Circuit, compile_circuit
 from circulax.compiler import compile_netlist
 from circulax.components.electronic import TransmissionLine
+from circulax.fdomain import FdomainSource as FdomainSource
 from circulax.netlist import (
     Netlist as Netlist,
 )

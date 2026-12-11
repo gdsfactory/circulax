@@ -10,6 +10,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from circulax.components.base_component import CircuitComponent, _extract_param
+from circulax.fdomain import FdomainSource
 from circulax.s_transforms import s_to_y
 
 
@@ -157,6 +158,15 @@ def rational_fdomain_component(
 ) -> type[CircuitComponent]:
     """Create a frequency-domain oracle component from a rational-fitting SSModel.
 
+    Evaluates Y(s) = C diag(1/(s-A)) B + D + s E at s=j2*pi*f.
+    ``f`` is signed signal frequency in Hz. Rows are currents into the device,
+    columns terminal voltages, both ordered p1, p2, ... . A has shape (Ns,),
+    B (Ns, Np), C (Np, Ns), D and E (Np, Np), with complex values preserved.
+    ``cls.fdomain_source.evaluate`` exposes the same law with full array defaults;
+    instance ss_A/B/C/D/E fields remain settable. No S conversion is involved.
+    Real-signal symmetry requires real or conjugate-paired coefficients and is
+    not imposed on arbitrary complex models.
+
     Evaluates H(j2*pi*f) directly. Works in AC sweep and harmonic balance
     but not transient. Used as a test reference for rational_component.
 
@@ -174,18 +184,38 @@ def rational_fdomain_component(
     D_val = jnp.array(np.asarray(ss.D, dtype=np.complex128))
     E_val = jnp.array(np.asarray(ss.E, dtype=np.complex128))
 
+    if D_val.ndim != 2 or D_val.shape[0] == 0 or D_val.shape[0] != D_val.shape[1]:
+        msg = "D must be a nonempty square port matrix"
+        raise ValueError(msg)
+    n_ports = D_val.shape[0]
+    if (
+        A_val.ndim != 1
+        or B_val.shape != (A_val.size, n_ports)
+        or C_val.shape != (n_ports, A_val.size)
+        or E_val.shape != D_val.shape
+    ):
+        msg = "Expected A (Ns,), B (Ns,Np), C (Np,Ns), D/E (Np,Np)"
+        raise ValueError(msg)
+
     Nc = D_val.shape[0]
     ports = tuple(f"p{i + 1}" for i in range(Nc))
 
-    def _fast_physics(f: float, args: Any) -> jnp.ndarray:
-        ss_A = _extract_param(args, "ss_A")
-        ss_B = _extract_param(args, "ss_B")
-        ss_C = _extract_param(args, "ss_C")
-        ss_D = _extract_param(args, "ss_D")
-        ss_E = _extract_param(args, "ss_E")
+    def admittance(
+        f: float,
+        *,
+        ss_A: jax.Array = A_val,
+        ss_B: jax.Array = B_val,
+        ss_C: jax.Array = C_val,
+        ss_D: jax.Array = D_val,
+        ss_E: jax.Array = E_val,
+    ) -> jax.Array:
+        """Evaluate Y at signed signal frequency f in Hz with full SS arrays."""
         s = 1j * 2.0 * jnp.pi * f
         resolvent = 1.0 / (s - ss_A)
         return ss_C @ (resolvent[:, None] * ss_B) + ss_D + s * ss_E
+
+    def _fast_physics(f: float, args: Any) -> jnp.ndarray:
+        return admittance(f, **{key: _extract_param(args, key) for key in ("ss_A", "ss_B", "ss_C", "ss_D", "ss_E")})
 
     @classmethod
     def solver_call(cls, f: float, args: Any) -> jnp.ndarray:
@@ -203,6 +233,7 @@ def rational_fdomain_component(
         "states": (),
         "_is_fdomain": True,
         "_uses_time": False,
+        "fdomain_source": FdomainSource(admittance, ports, "Y"),
         "_fast_physics": staticmethod(_fast_physics),
         "solver_call": solver_call,
         "ss_A": eqx.field(default_factory=lambda: A_val),
