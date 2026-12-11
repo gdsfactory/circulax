@@ -15,7 +15,6 @@ from sax import get_ports, sdense
 from sax.saxtypes import try_into
 
 from circulax.components.base_component import CircuitComponent, Signals, _extract_param, component
-from circulax.fdomain import FdomainSource
 
 
 def _unwrap(fn: callable) -> callable:
@@ -467,7 +466,6 @@ def _build_fdomain_component(
         "states": (),
         "_is_fdomain": True,
         "_uses_time": False,
-        "fdomain_source": FdomainSource(fn, ports, "Y"),
         "_fast_physics": staticmethod(_fast_physics),
         **_defaults,
     }
@@ -511,8 +509,7 @@ def fdomain_component(ports: tuple[str, ...]) -> Any:
     The decorated function must accept ``f`` as its first positional argument
     (frequency in Hz) followed by any number of keyword parameters with defaults.
     It must return a square Y-matrix of shape ``(n_ports, n_ports)`` with
-    ``dtype=complex128``. The original callable, ordered ports and Y convention
-    are retained publicly as ``cls.fdomain_source`` (a :class:`circulax.FdomainSource`).
+    ``dtype=complex128``.
 
     Complex-mode small-signal analysis evaluates both positive and negative
     frequencies to preserve temporal phase independently of field rotation.

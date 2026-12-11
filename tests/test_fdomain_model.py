@@ -138,10 +138,10 @@ def test_skin_source_complete_matrix_and_real_signal_symmetry(f: float, R0: floa
     # Preserve this fixture's real, even resistance (not a complex conductor
     # surface impedance). The sqrt offset is part of the original law.
     component = fdomain_component(ports=("p1", "p2"))(_skin_effect_Y)
-    source = component.fdomain_source
+    source = _skin_effect_Y
     resistance = R0 + a * np.sqrt(abs(f) + 1e-30)
     expected = np.array([[1, -1], [-1, 1]], dtype=complex) / resistance
-    actual = source.evaluate(f, R0=R0, a=a)
+    actual = source(f, R0=R0, a=a)
     np.testing.assert_allclose(actual, expected, rtol=1e-14)
-    np.testing.assert_array_equal(source.evaluate(-f, R0=R0, a=a), np.conj(actual))
+    np.testing.assert_array_equal(source(-f, R0=R0, a=a), np.conj(actual))
     np.testing.assert_array_equal(component.solver_call(f, component(R0=R0, a=a)), actual)
