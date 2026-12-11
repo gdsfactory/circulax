@@ -13,7 +13,7 @@ from circulax.components.base_component import PhysicsReturn, Signals, component
 from circulax.testbench import attach_testbench
 
 
-@component(ports=("p1", "p2"), holomorphic=True)
+@component(ports={"p1": complex, "p2": complex}, holomorphic=True)
 def _matched_port(signals: Signals, incident: complex = 0j, z0: float = 1.0) -> PhysicsReturn:
     """Apply a matched shunt and incident-wave excitation without clamping."""
     current = (signals.p1 - signals.p2) / z0 - 2 * incident / jnp.sqrt(z0)

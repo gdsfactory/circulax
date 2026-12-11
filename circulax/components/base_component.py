@@ -13,7 +13,7 @@ JAX-traceable leaves. The resulting classes expose two entry points:
 
 Example::
 
-    @component(ports=("p1", "p2"))
+    @component(ports={"p1": float, "p2": float})
     def Resistor(signals: Signals, R: float = 1.0):
         i = (signals.p1 - signals.p2) / R
         return {"p1": i, "p2": -i}, {}
@@ -24,6 +24,7 @@ Example::
 """
 
 import inspect
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import equinox as eqx
@@ -33,6 +34,7 @@ import jax.numpy as jnp
 from jax import Array
 
 PhysicsReturn = tuple[dict[str, Array], dict[str, Array]]
+SignalDeclaration = tuple[str, ...] | Mapping[str, type[float] | type[complex]]
 
 
 # ---------------------------------------------------------------------------
@@ -110,8 +112,10 @@ class CircuitComponent(eqx.Module):
 
     Class Variables:
         ports: Ordered tuple of port names, e.g. ``("p1", "p2")``.
-        states: Ordered tuple of internal state variable names,
-            e.g. ``("i_L",)``. Empty for purely algebraic components.
+        states: Ordered tuple of internal unknown names, including algebraic
+            constraints and wave variables as well as differential states.
+        complex_signals: Complex port/state names in a complete declared
+            baseband layout; ``()`` means all real, ``None`` means unspecified.
         _uses_time: ``True`` for components decorated with :func:`source`
             whose physics function accepts a ``t`` argument.
         _n_ports: Number of ports, cached to avoid repeated ``len`` calls
@@ -123,6 +127,7 @@ class CircuitComponent(eqx.Module):
 
     ports: ClassVar[tuple[str, ...]] = ()
     states: ClassVar[tuple[str, ...]] = ()
+    complex_signals: ClassVar[tuple[str, ...] | None] = None
 
     _uses_time: ClassVar[bool] = False
     _is_fdomain: ClassVar[bool] = False
@@ -300,10 +305,62 @@ def _jaxpr_has_non_holomorphic(jaxpr: Any) -> set[str]:
 # ---------------------------------------------------------------------------
 # The Builder
 # ---------------------------------------------------------------------------
+def _signal_names(declaration: SignalDeclaration, label: str) -> tuple[str, ...]:
+    """Validate a declaration without evaluating model physics or annotations."""
+    names = tuple(declaration) if isinstance(declaration, Mapping) else declaration
+    if (
+        not isinstance(names, tuple)
+        or any(not isinstance(name, str) or not name for name in names)
+        or len(set(names)) != len(names)
+    ):
+        msg = f"{label} must contain distinct nonempty signal names"
+        raise ValueError(msg)
+    if isinstance(declaration, Mapping) and any(value is not float and value is not complex for value in declaration.values()):
+        msg = f"{label} mapping values must be float or complex"
+        raise ValueError(msg)
+    return names
+
+
+def _normalize_signal_layout(
+    ports: SignalDeclaration,
+    states: SignalDeclaration,
+    complex_signals: tuple[str, ...] | None,
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...] | None]:
+    """Lower author declarations to ordered names and an optional complete layout."""
+    port_names = _signal_names(ports, "ports")
+    state_names = _signal_names(states, "states")
+    names = port_names + state_names
+    if set(port_names) & set(state_names):
+        msg = "ports and states must have distinct names"
+        raise ValueError(msg)
+    if complex_signals is not None and (
+        not isinstance(complex_signals, tuple)
+        or any(not isinstance(name, str) for name in complex_signals)
+        or len(set(complex_signals)) != len(complex_signals)
+        or set(complex_signals) - set(names)
+    ):
+        msg = "complex_signals must list distinct declared ports/states"
+        raise ValueError(msg)
+    typed = {
+        name: kind for declaration in (ports, states) if isinstance(declaration, Mapping) for name, kind in declaration.items()
+    }
+    if complex_signals is None:
+        if any(isinstance(declaration, Mapping) for declaration in (ports, states)):
+            if len(typed) != len(names):
+                msg = "use mappings for every nonempty ports/states declaration, or supply complex_signals"
+                raise ValueError(msg)
+            complex_signals = tuple(name for name in names if typed[name] is complex)
+    elif any((name in complex_signals) != (kind is complex) for name, kind in typed.items()):
+        msg = "complex_signals conflicts with the ports/states mappings"
+        raise ValueError(msg)
+    layout = None if complex_signals is None else tuple(name for name in names if name in complex_signals)
+    return port_names, state_names, layout
+
+
 def _build_component(  # noqa: C901, PLR0912, PLR0915
     fn: Any,
-    ports: tuple[str, ...],
-    states: tuple[str, ...],
+    ports: SignalDeclaration,
+    states: SignalDeclaration,
     *,
     uses_time: bool,
     amplitude_param: str = "",
@@ -313,6 +370,7 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
     holomorphic: bool = False,
     ac_source_stamp: dict[str, float] | None = None,
     ideal_voltage_constraint_ports: tuple[str, ...] = (),
+    complex_signals: tuple[str, ...] | None = None,
 ) -> type[CircuitComponent]:
     """Compile a physics function into a :class:`CircuitComponent` subclass.
 
@@ -329,12 +387,17 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
             ``signals`` for :func:`component` or ``(signals, t)`` for
             :func:`source`. The 0.2.3 signatures ``(signals, s)`` and
             ``(signals, s, t)`` remain supported.
-        ports: Ordered tuple of port names matching the netlist connections.
-        states: Ordered tuple of internal state variable names.
+        ports: Ordered name-to-``float``/``complex`` mapping or legacy name tuple.
+        states: Ordered mapping or legacy tuple of internal unknown names.
         uses_time: ``True`` when compiling a :func:`source` component whose
             physics function accepts a time argument ``t``.
         amplitude_param: Name of the parameter representing the source
             amplitude for DC homotopy stepping.  Empty string for passives.
+        setup_fn: Optional parameter preparation function.
+        differentiable_params: Optional names of differentiable parameters.
+        holomorphic: Whether the physics is complex-differentiable.
+        complex_signals: Optional complex-valued port/state names for source
+            interchange; does not change native evaluation.
         ac_source_stamp: Local residual row names mapped to unit AC RHS
             coefficients, independent of DC stepping parameters.
         ideal_voltage_constraint_ports: Terminals constrained by an independent
@@ -359,11 +422,7 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
             not in ``ports``.
 
     """
-    overlap = set(ports) & set(states)
-    if overlap:
-        names = ", ".join(sorted(overlap))
-        msg = f"{fn.__name__}: ports and states must have distinct names; duplicated: {names}"
-        raise ValueError(msg)
+    ports, states, complex_signals = _normalize_signal_layout(ports, states, complex_signals)
 
     sig = inspect.signature(fn)
     params = list(sig.parameters.values())
@@ -605,6 +664,7 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
         "__annotations__": annotations,
         "ports": ports,
         "states": states,
+        "complex_signals": complex_signals,
         "_fast_physics": staticmethod(_fast_physics),
         "_invoke_physics": _invoke_physics,
         "_uses_time": uses_time,
@@ -641,13 +701,15 @@ def _build_component(  # noqa: C901, PLR0912, PLR0915
 
 
 def component(
-    ports: tuple[str, ...] = (),
-    states: tuple[str, ...] = (),
+    ports: SignalDeclaration = (),
+    states: SignalDeclaration = (),
     amplitude_param: str = "",
     port_aliases: "dict[str, str | tuple[str, ...]] | None" = None,
     holomorphic: bool = False,
     ac_source_stamp: dict[str, float] | None = None,
     ideal_voltage_constraint_ports: tuple[str, ...] = (),
+    *,
+    complex_signals: tuple[str, ...] | None = None,
 ) -> Any:
     """Decorator for defining a time-independent circuit component.
 
@@ -657,11 +719,11 @@ def component(
     class. Ports and internal states share the ``signals`` namespace.
 
     Args:
-        ports: Ordered tuple of port names. Must match the connection keys
-            used in the netlist.
-        states: Ordered tuple of internal state variable names. State
-            variables are appended to the solver's state vector after the
-            node voltages.
+        ports: Ordered mapping from canonical names to ``float`` or ``complex``
+            baseband representations. Insertion order matches netlist connections.
+            Legacy ordered name tuples are also accepted.
+        states: Ordered mapping or legacy name tuple for internal unknowns,
+            including algebraic wave variables. Appended after the ports.
         amplitude_param: Name of the parameter that represents the source
             amplitude (e.g. ``"I"`` for a current source). When non-empty,
             DC homotopy solvers will scale this parameter during stepping.
@@ -675,6 +737,11 @@ def component(
             ``{"p1": "P", "p2": "N"}``. Lets integrators (e.g. Mosaic/kfnetlist)
             reuse this component's physics under their own port-naming
             convention without redefining it.
+        complex_signals: Compatibility declaration for legacy tuples: listed names
+            are complex and unlisted names are real. ``()`` explicitly declares
+            all real; omitted/``None`` leaves tuple representation unspecified.
+            Typed mappings derive this metadata and must agree with any explicit
+            declaration. No native casts, units or differentiation changes occur.
         holomorphic: If ``True``, the component's physics function is
             holomorphic (complex-differentiable), enabling the faster N×N
             Wirtinger AC solve.  Defaults to ``False`` (safe: the full 2N×2N
@@ -689,7 +756,7 @@ def component(
 
     Example::
 
-        @component(ports=("p1", "p2"))
+        @component(ports={"p1": float, "p2": float})
         def Resistor(signals: Signals, R: float = 1.0):
             i = (signals.p1 - signals.p2) / R
             return {"p1": i, "p2": -i}, {}
@@ -705,17 +772,20 @@ def component(
         holomorphic=holomorphic,
         ac_source_stamp=ac_source_stamp,
         ideal_voltage_constraint_ports=ideal_voltage_constraint_ports,
+        complex_signals=complex_signals,
     )
 
 
 def source(
-    ports: tuple[str, ...] = (),
-    states: tuple[str, ...] = (),
+    ports: SignalDeclaration = (),
+    states: SignalDeclaration = (),
     amplitude_param: str = "",
     port_aliases: "dict[str, str | tuple[str, ...]] | None" = None,
     holomorphic: bool = False,
     ac_source_stamp: dict[str, float] | None = None,
     ideal_voltage_constraint_ports: tuple[str, ...] = (),
+    *,
+    complex_signals: tuple[str, ...] | None = None,
 ) -> Any:
     """Decorator for defining a time-dependent circuit component.
 
@@ -725,8 +795,8 @@ def source(
     sources or delayed step functions.
 
     Args:
-        ports: Ordered tuple of port names.
-        states: Ordered tuple of internal state variable names.
+        ports: Ordered name-to-``float``/``complex`` mapping or legacy name tuple.
+        states: Ordered mapping or legacy tuple of internal unknown names.
         amplitude_param: Name of the parameter that represents the source
             amplitude (e.g. ``"V"`` for a voltage source). When non-empty,
             DC homotopy solvers will scale this parameter during stepping.
@@ -735,6 +805,11 @@ def source(
         port_aliases: Optional mapping from a canonical port name to one or
             more alternate names a netlist may use instead. See
             :func:`component`.
+        complex_signals: Compatibility declaration for legacy tuples: listed names
+            are complex and unlisted names are real. ``()`` explicitly declares
+            all real; omitted/``None`` leaves tuple representation unspecified.
+            Typed mappings derive this metadata and must agree with any explicit
+            declaration. No native casts, units or differentiation changes occur.
         holomorphic: If ``True``, the component's physics is holomorphic.
             Defaults to ``False`` (safe).  See :func:`component`.
         ac_source_stamp: Local residual row names mapped to unit AC RHS
@@ -748,7 +823,7 @@ def source(
 
     Example::
 
-        @source(ports=("p1", "p2"), states=("i_src",))
+        @source(ports={"p1": float, "p2": float}, states={"i_src": float})
         def VoltageSource(signals: Signals, t: float, V: float = 1.0):
             constraint = (signals.p1 - signals.p2) - V
             return {"p1": signals.i_src, "p2": -signals.i_src, "i_src": constraint}, {}
@@ -764,4 +839,5 @@ def source(
         holomorphic=holomorphic,
         ac_source_stamp=ac_source_stamp,
         ideal_voltage_constraint_ports=ideal_voltage_constraint_ports,
+        complex_signals=complex_signals,
     )

@@ -119,10 +119,13 @@ def s_to_y(S: jax.Array, z0: complex = 1.0 + 1e-12j) -> jax.Array:
         det = a * d - b * c
         n00, n01 = 1 - Sc[..., 0, 0], -Sc[..., 0, 1]
         n10, n11 = -Sc[..., 1, 0], 1 - Sc[..., 1, 1]
-        return jnp.stack((
-            jnp.stack(((n00 * d - n01 * c) / det, (-n00 * b + n01 * a) / det), axis=-1),
-            jnp.stack(((n10 * d - n11 * c) / det, (-n10 * b + n11 * a) / det), axis=-1),
-        ), axis=-2)
+        return jnp.stack(
+            (
+                jnp.stack(((n00 * d - n01 * c) / det, (-n00 * b + n01 * a) / det), axis=-1),
+                jnp.stack(((n10 * d - n11 * c) / det, (-n10 * b + n11 * a) / det), axis=-1),
+            ),
+            axis=-2,
+        )
     M = z0c * Sc + jnp.conj(z0c) * eye
     return jnp.linalg.solve(M.swapaxes(-1, -2), (eye - Sc).swapaxes(-1, -2)).swapaxes(-1, -2)
 
@@ -391,7 +394,11 @@ def sax_component(
         ]
     )
 
-    cls = component(ports=port_names, states=aux_state_names, holomorphic=True)(physics_wrapper)
+    cls = component(
+        ports=dict.fromkeys(port_names, complex),
+        states=dict.fromkeys(aux_state_names, complex),
+        holomorphic=True,
+    )(physics_wrapper)
     cls._is_sax_wrapped = True
     cls._raw_to_sanitized_ports = raw_to_sanitized
     cls._sanitized_to_raw_ports = {sanitized: tuple(raws) for sanitized, raws in sanitized_to_raw.items()}

@@ -75,7 +75,7 @@ For components that do not depend explicitly on time (resistors, transistors, di
 import jax.numpy as jnp
 from circulax.components.base_component import component, Signals
 
-@component(ports=("p1", "p2"))
+@component(ports={"p1": float, "p2": float})
 def Resistor(signals: Signals, R: float = 1e3):
     """Ohm's Law: I = V / R"""
     i = (signals.p1 - signals.p2) / (R + 1e-12)
@@ -87,7 +87,7 @@ def Resistor(signals: Signals, R: float = 1e3):
 Reactive components use `q_dict` for the quantity differentiated with respect to time.
 
 ```python
-@component(ports=("p1", "p2"))
+@component(ports={"p1": float, "p2": float})
 def Capacitor(signals: Signals, C: float = 1e-12):
     """I = C * dV/dt  →  I = dQ/dt"""
     v_drop = signals.p1 - signals.p2
@@ -100,7 +100,7 @@ def Capacitor(signals: Signals, C: float = 1e-12):
 When a component requires a state variable not directly tied to a port voltage (e.g. the current through an inductor), declare it in `states=`. The solver adds it to the global state vector.
 
 ```python
-@component(ports=("p1", "p2"), states=("i_L",))
+@component(ports={"p1": float, "p2": float}, states={"i_L": float})
 def Inductor(signals: Signals, L: float = 1e-9):
     """V = L * di/dt  →  flux φ = L * i_L"""
     v_drop = signals.p1 - signals.p2
@@ -131,6 +131,110 @@ DC and singular limits:
 
 ---
 
+## Declaring real and complex signals
+
+Use ordered mappings in `@component` and `@source` to declare each signal once.
+`float` means one real baseband coordinate; `complex` means real and imaginary
+coordinates. Dictionary insertion order defines port order and internal-unknown
+order. The generated class retains the existing `ports` and `states` name tuples.
+
+```python
+@component(
+    ports={
+        "p1": complex,
+        "p2": complex,
+        "heater": float,
+        "heater_return": float,
+    },
+    states={"a1": complex, "a2": complex, "temperature": float},
+    holomorphic=False,
+)
+def HeatedSection(signals: Signals, transmission: float = 0.8,
+                  resistance: float = 100.0, thermal_tau: float = 1e-6):
+    voltage = signals.heater - signals.heater_return
+    current = voltage / resistance
+    return {
+        "p1": signals.a1 - transmission * signals.a2,
+        "p2": signals.a2 - transmission * signals.a1,
+        "a1": signals.a1 + transmission * signals.a2 - signals.p1,
+        "a2": signals.a2 + transmission * signals.a1 - signals.p2,
+        "heater": current,
+        "heater_return": -current,
+        "temperature": signals.temperature - voltage * current,
+    }, {"temperature": thermal_tau * signals.temperature}
+```
+
+`states` includes private algebraic unknowns, such as the incident waves `a1` and
+`a2`, as well as differential states. A simple real electrical law needs no
+separate representation list:
+
+```python
+@component(ports={"p": float, "n": float})
+def Resistor(signals: Signals, R: float = 100.0):
+    current = (signals.p - signals.n) / R
+    return {"p": current, "n": -current}, {}
+```
+
+Factories can generate names and representations together. Delayed reads use the
+same `Signals` interface and layout as current reads:
+
+```python
+def wave_chain(count: int):
+    if count < 1:
+        raise ValueError("count must be positive")
+    states = {f"a{k}": complex for k in range(count)}
+
+    @component(ports={"input": complex, "output": complex}, states=states,
+               holomorphic=True)
+    def Chain(signals: Signals, tau: float = 1e-12):
+        previous = signals.at_delay(tau).input
+        f = {"input": 0.0}
+        for name in states:
+            value = getattr(signals, name)
+            f[name] = value - previous
+            previous = value
+        f["output"] = signals.output - previous
+        return f, {}
+
+    return Chain
+```
+
+Existing SAX callables remain unchanged. `sax_component(existing_callable)`
+declares its generated ports and auxiliary incident waves complex automatically,
+using canonical sanitized names. Aliases refer to those canonical ports; they do
+not create additional signals or require another declaration.
+
+### Compatibility and representation guarantees
+
+Legacy name tuples remain supported. Their representation is **unspecified**
+when no `complex_signals` declaration is supplied. For tuple declarations,
+`complex_signals=("optical",)` declares the listed coordinates complex and all
+others real; `complex_signals=()` explicitly declares an all-real layout.
+
+Typed mappings derive this compatibility attribute on the generated class:
+`None` means unspecified, `()` means all real, and a nonempty tuple names the
+complex signals in port/state order. Explicit `complex_signals` and typed entries
+must agree. Combining a nonempty untyped tuple with a mapping requires an explicit
+complete `complex_signals` declaration; otherwise use mappings for both.
+Unknown/repeated names, unsupported mapping values and conflicting declarations
+fail at definition time without evaluating the physics. Only the exact built-in
+`float` and `complex` type objects are supported as mapping values.
+
+These are coordinate declarations, not runtime casts, precision settings, units,
+or voltage/current classifications. Parameter annotations remain ordinary Python
+annotations: `gain: complex` does not declare any field of `signals`. Mappings work
+with postponed annotations because their values are ordinary decorator arguments.
+
+Native solver dtype selection, equations and JAX derivatives are unchanged.
+A real-valued exporter must require a complete declaration or an explicit caller
+layout; it must not interpret `None` as all real or infer representation from one
+operating point. Export evaluates the same F/Q laws on the declared coordinate
+domain, retaining both quadratures of each complex signal. Real/complex layouts
+are independent of `holomorphic`: non-holomorphic optical laws still need both
+quadratures. A real electrical coordinate can have a complex **AC phasor** without
+being a complex baseband signal. Frequency-domain admittance providers do not
+acquire complex baseband declarations merely because their response is complex.
+
 ## `@source` — Time-Dependent Sources
 
 For components that vary with time (AC sources, pulse generators, modulated optical sources). Injects `t` as the second argument.
@@ -140,7 +244,7 @@ Voltage sources need an internal state `i_src` — the voltage is prescribed, so
 ```python
 from circulax.components.base_component import source
 
-@source(ports=("p1", "p2"), states=("i_src",))
+@source(ports={"p1": float, "p2": float}, states={"i_src": float})
 def VoltageSourceAC(
     signals: Signals,
     t: float,
@@ -337,7 +441,7 @@ Build the S-matrix, convert to Y via `s_to_y`, return `I = Y @ V`.
 ```python
 from circulax.s_transforms import s_to_y
 
-@component(ports=("p1", "p2"))
+@component(ports={"p1": float, "p2": float})
 def OpticalWaveguide(
     signals: Signals,
     length_um: float = 100.0,

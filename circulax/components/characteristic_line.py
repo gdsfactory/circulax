@@ -48,14 +48,14 @@ def _real_pole_terms(signals: Signals, drive, pole, residue):  # noqa: ANN001, A
     return residue * signals.x / scale, {"x": -(pole * signals.x / scale + drive)}, {"x": signals.x / scale}
 
 
-@component(ports=("v", "sum"), states=("x",), holomorphic=True)
+@component(ports={"v": float, "sum": float}, states={"x": float}, holomorphic=True)
 def AdmittancePole(signals: Signals, pole: float = -1e9, residue: float = 0.0, zref: float = 50.0) -> PhysicsReturn:
     """Real pole of ``Yc``: shunt current at ``v`` and its ``zref``-scaled copy into ``sum``."""
     current, f, q = _real_pole_terms(signals, signals.v, pole, residue)
     return {"v": current, "sum": -zref * current, **f}, q
 
 
-@component(ports=("v", "sum"), states=("xr", "xi"), holomorphic=True)
+@component(ports={"v": float, "sum": float}, states={"xr": float, "xi": float}, holomorphic=True)
 def AdmittancePolePair(
     signals: Signals,
     *,
@@ -70,14 +70,14 @@ def AdmittancePolePair(
     return {"v": current, "sum": -zref * current, **f}, q
 
 
-@component(ports=("u", "r"), states=("x",), holomorphic=True)
+@component(ports={"u": float, "r": float}, states={"x": float}, holomorphic=True)
 def PropagationPole(signals: Signals, pole: float = -1e9, residue: float = 0.0, delay: float = 0.0) -> PhysicsReturn:
     """Real pole of the delay-free propagation, driven by the launched wave at ``t - delay``."""
     output, f, q = _real_pole_terms(signals, signals.at_delay(delay).u, pole, residue)
     return {"r": -output, **f}, q
 
 
-@component(ports=("u", "r"), states=("xr", "xi"), holomorphic=True)
+@component(ports={"u": float, "r": float}, states={"xr": float, "xi": float}, holomorphic=True)
 def PropagationPolePair(
     signals: Signals,
     *,
@@ -92,7 +92,10 @@ def PropagationPolePair(
     return {"r": -output, **f}, q
 
 
-@component(ports=("p1", "p2", "sum1", "sum2", "u1", "u2", "r1", "r2"), holomorphic=True)
+@component(
+    ports={"p1": float, "p2": float, "sum1": float, "sum2": float, "u1": float, "u2": float, "r1": float, "r2": float},
+    holomorphic=True,
+)
 def CharacteristicLineCore(
     signals: Signals, admittance: float = 0.02, propagation: float = 0.0, delay: float = 0.0, zref: float = 50.0
 ) -> PhysicsReturn:

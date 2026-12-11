@@ -10,7 +10,7 @@ import jax.numpy as jnp
 from circulax.components.base_component import PhysicsReturn, Signals, component
 
 
-@component(ports=("inp", "out"), states=("i_out",), holomorphic=True)
+@component(ports={"inp": float, "out": float}, states={"i_out": float}, holomorphic=True)
 def LowPass1(signals: Signals, f3db: float = 10e9) -> PhysicsReturn:
     """Unity-DC-gain first-order low-pass; ``f3db`` is the -3 dB frequency.
 
@@ -25,7 +25,7 @@ def LowPass1(signals: Signals, f3db: float = 10e9) -> PhysicsReturn:
     }, {"i_out": tau * signals.out}
 
 
-@component(ports=("inp", "out"), states=("i_out", "x"), holomorphic=True)
+@component(ports={"inp": float, "out": float}, states={"i_out": float, "x": float}, holomorphic=True)
 def Biquad(signals: Signals, f3db: float = 10e9, Q: float = 0.5773502692) -> PhysicsReturn:
     """Unity-DC-gain second-order low-pass with -3 dB frequency and quality factor.
 
@@ -45,7 +45,7 @@ def Biquad(signals: Signals, f3db: float = 10e9, Q: float = 0.5773502692) -> Phy
     }, {"i_out": signals.x, "x": signals.out}
 
 
-@component(ports=("inp", "out"), states=("i_out", "x", "z"), holomorphic=True)
+@component(ports={"inp": float, "out": float}, states={"i_out": float, "x": float, "z": float}, holomorphic=True)
 def Bessel3(signals: Signals, f3db: float = 35e9) -> PhysicsReturn:
     """Unity-DC-gain third-order Bessel low-pass, normalized at -3 dB.
 

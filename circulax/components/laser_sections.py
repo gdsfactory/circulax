@@ -24,7 +24,7 @@ def _waves(signals: Signals, left: object, right: object) -> dict:
     }
 
 
-@component(ports=("p1", "p2"), states=("a1", "a2"), holomorphic=True)
+@component(ports={"p1": complex, "p2": complex}, states={"a1": complex, "a2": complex}, holomorphic=True)
 def OpticalInterface(signals: Signals, amplitude_reflection: float = 0.0, power_loss_db: float = 0.0) -> PhysicsReturn:
     """Reciprocal optical interface; r=i*rho, t=sqrt(1-rho²), common excess loss.
 
@@ -37,7 +37,7 @@ def OpticalInterface(signals: Signals, amplitude_reflection: float = 0.0, power_
     return _waves(signals, r * signals.a1 + t * signals.a2, t * signals.a1 + r * signals.a2), {}
 
 
-@component(ports=("p1", "p2"), states=("a1", "a2"), holomorphic=True)
+@component(ports={"p1": complex, "p2": complex}, states={"a1": complex, "a2": complex}, holomorphic=True)
 def BidirectionalWaveguide(
     signals: Signals,
     length_m: float = 50e-6,
@@ -57,7 +57,11 @@ def BidirectionalWaveguide(
     return _waves(signals, transmission * past.a2, transmission * past.a1), {}
 
 
-@component(ports=("p1", "p2", "heater", "heater_return"), states=("a1", "a2", "temperature"), holomorphic=False)
+@component(
+    ports={"p1": complex, "p2": complex, "heater": float, "heater_return": float},
+    states={"a1": complex, "a2": complex, "temperature": float},
+    holomorphic=False,
+)
 def ThermoOpticPhaseShifter(
     signals: Signals,
     length_m: float = 100e-6,
@@ -91,7 +95,11 @@ def ThermoOpticPhaseShifter(
     return f, {"temperature": qt}
 
 
-@component(ports=("p1", "p2", "anode", "cathode"), states=("a1", "a2", "v_j", "h"), holomorphic=False)
+@component(
+    ports={"p1": complex, "p2": complex, "anode": float, "cathode": float},
+    states={"a1": complex, "a2": complex, "v_j": float, "h": float},
+    holomorphic=False,
+)
 def TravelingWaveGainCell(
     signals: Signals,
     length_m: float = 75e-6,
@@ -170,9 +178,18 @@ def sampled_bragg_grating(samples: int = 5) -> type[CircuitComponent]:
     if not isinstance(samples, int) or samples < 2:
         msg = "samples must be an integer >= 2"
         raise ValueError(msg)
-    states = ("a1", "a2", "temperature", *(f"{d}{j}" for j in range(samples) for d in ("f", "b")))
+    states = {
+        "a1": complex,
+        "a2": complex,
+        "temperature": float,
+        **{f"{d}{j}": complex for j in range(samples) for d in ("f", "b")},
+    }
 
-    @component(ports=("p1", "p2", "heater", "heater_return"), states=states, holomorphic=False)
+    @component(
+        ports={"p1": complex, "p2": complex, "heater": float, "heater_return": float},
+        states=states,
+        holomorphic=False,
+    )
     def SampledBraggGrating(
         signals: Signals,
         spacing_m: float = 187.37028625e-6,
@@ -241,7 +258,11 @@ def sampled_grating_response(
     return reflection, transmission
 
 
-@component(ports=("p1", "p2", "p3", "p4"), states=("a1", "a2", "a3", "a4"), holomorphic=True)
+@component(
+    ports={"p1": complex, "p2": complex, "p3": complex, "p4": complex},
+    states={"a1": complex, "a2": complex, "a3": complex, "a4": complex},
+    holomorphic=True,
+)
 def OpticalDirectionalCoupler(signals: Signals, power_coupling: float = 0.2) -> PhysicsReturn:
     """Reciprocal unitary four-port coupler, suitable for connecting ring loops.
 
@@ -258,7 +279,7 @@ def OpticalDirectionalCoupler(signals: Signals, power_coupling: float = 0.2) -> 
     }, {}
 
 
-@source(ports=("p1", "p2"), states=("branch",), holomorphic=True, ac_source_stamp={"branch": 2.0})
+@source(ports={"p1": complex, "p2": complex}, states={"branch": complex}, holomorphic=True, ac_source_stamp={"branch": 2.0})
 def MatchedOpticalPulse(
     signals: Signals, t: float, power_w: float = 1e-12, start_s: float = 10e-12, duration_s: float = 30e-12
 ) -> PhysicsReturn:
@@ -272,7 +293,7 @@ def MatchedOpticalPulse(
     return {"p1": signals.branch, "p2": -signals.branch, "branch": signals.p1 - signals.p2 - 2 * field - signals.branch}, {}
 
 
-@component(ports=("p1",), holomorphic=True)
+@component(ports={"p1": complex}, holomorphic=True)
 def MatchedOpticalLoad(signals: Signals) -> PhysicsReturn:
     """Absorb a wave at unit reference impedance; no incident optical field."""
     return {"p1": signals.p1}, {}

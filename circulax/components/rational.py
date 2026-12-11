@@ -132,6 +132,7 @@ def rational_component(
         },
         "ports": ports,
         "states": states,
+        "complex_signals": ports + states,
         "_fast_physics": staticmethod(_fast_physics),
         "_invoke_physics": _invoke_physics,
         "_uses_time": False,

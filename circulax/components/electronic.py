@@ -18,14 +18,14 @@ from circulax.components.base_component import (
 _PN_ALIASES = {"p1": "P", "p2": "N"}
 
 
-@component(ports=("p1", "p2"), port_aliases=_PN_ALIASES, holomorphic=True)
+@component(ports={"p1": float, "p2": float}, port_aliases=_PN_ALIASES, holomorphic=True)
 def Resistor(signals: Signals, R: float = 1e3) -> PhysicsReturn:
     """Ohm's Law: I = V/R."""
     i = (signals.p1 - signals.p2) / (R + 1e-12)
     return {"p1": i, "p2": -i}, {}
 
 
-@component(ports=("p1", "p2"), port_aliases=_PN_ALIASES, holomorphic=True)
+@component(ports={"p1": float, "p2": float}, port_aliases=_PN_ALIASES, holomorphic=True)
 def Capacitor(signals: Signals, C: float = 1e-12) -> PhysicsReturn:
     """Q = C * V.
     Returns Charge (q) so the solver computes I = dq/dt.
@@ -35,14 +35,14 @@ def Capacitor(signals: Signals, C: float = 1e-12) -> PhysicsReturn:
     return {}, {"p1": q_val, "p2": -q_val}
 
 
-@component(ports=("p1", "p2"), states=("i_L",), port_aliases=_PN_ALIASES, holomorphic=True)
+@component(ports={"p1": float, "p2": float}, states={"i_L": float}, port_aliases=_PN_ALIASES, holomorphic=True)
 def Inductor(signals: Signals, L: float = 1e-9) -> PhysicsReturn:
     """V = L * di/dt formulated via flux: f['i_L'] = V, q['i_L'] = -L*i_L."""
     v_drop = signals.p1 - signals.p2
     return ({"p1": signals.i_L, "p2": -signals.i_L, "i_L": v_drop}, {"i_L": -L * signals.i_L})
 
 
-@component(ports=("d", "c", "a", "b"), states=("ia", "ib"), holomorphic=True)
+@component(ports={"d": float, "c": float, "a": float, "b": float}, states={"ia": float, "ib": float}, holomorphic=True)
 def DifferentialAdapter(signals: Signals) -> PhysicsReturn:
     """Lossless bidirectional differential/common to conductor adapter.
 
@@ -62,8 +62,8 @@ def DifferentialAdapter(signals: Signals) -> PhysicsReturn:
 
 
 @component(
-    ports=("p1", "p2", "s1", "s2"),
-    states=("i1", "i2"),
+    ports={"p1": float, "p2": float, "s1": float, "s2": float},
+    states={"i1": float, "i2": float},
     port_aliases={"p1": "P1", "p2": "P2", "s1": "S1", "s2": "S2"},
     holomorphic=True,
 )
@@ -85,8 +85,8 @@ def CoupledInductors(signals: Signals, L1: float = 1e-9, L2: float = 1e-9, k: fl
 
 
 @component(
-    ports=("p1", "p2", "s1", "s2"),
-    states=("i_p",),
+    ports={"p1": float, "p2": float, "s1": float, "s2": float},
+    states={"i_p": float},
     port_aliases={"p1": "P1", "p2": "P2", "s1": "S1", "s2": "S2"},
     holomorphic=True,
 )
@@ -107,12 +107,7 @@ def IdealTransformer(signals: Signals, n: float = 1.0) -> PhysicsReturn:
     }, {}
 
 
-@component(
-    ports=("p1", "p2"),
-    states=("a1", "a2"),
-    port_aliases=_PN_ALIASES,
-    holomorphic=True,
-)
+@component(ports={"p1": float, "p2": float}, states={"a1": float, "a2": float}, port_aliases=_PN_ALIASES, holomorphic=True)
 def TransmissionLine(
     signals: Signals,
     tau: float = 1e-9,
@@ -148,8 +143,8 @@ def TransmissionLine(
 
 
 @source(
-    ports=("p1", "p2"),
-    states=("i_src",),
+    ports={"p1": float, "p2": float},
+    states={"i_src": float},
     amplitude_param="V",
     holomorphic=True,
     ac_source_stamp={"i_src": 1.0},
@@ -163,8 +158,8 @@ def VoltageSource(signals: Signals, t: float, V: float = 0.0, delay: float = 0.0
 
 
 @source(
-    ports=("p1", "p2"),
-    states=("i_src",),
+    ports={"p1": float, "p2": float},
+    states={"i_src": float},
     amplitude_param="V",
     holomorphic=True,
     ac_source_stamp={"i_src": 1.0},
@@ -185,8 +180,8 @@ def SmoothPulse(
 
 
 @source(
-    ports=("p1", "p2"),
-    states=("i_src",),
+    ports={"p1": float, "p2": float},
+    states={"i_src": float},
     amplitude_param="V",
     holomorphic=True,
     ac_source_stamp={"i_src": 1.0},
@@ -209,8 +204,8 @@ def VoltageSourceAC(
 
 
 @source(
-    ports=("p1", "p2"),
-    states=("i_src",),
+    ports={"p1": float, "p2": float},
+    states={"i_src": float},
     amplitude_param="v2",
     holomorphic=True,
     ac_source_stamp={"i_src": 1.0},
@@ -254,7 +249,7 @@ def PulseVoltageSource(
     return {"p1": signals.i_src, "p2": -signals.i_src, "i_src": constraint}, {}
 
 
-@component(ports=("p1", "p2"), amplitude_param="I", holomorphic=True, ac_source_stamp={"p1": -1.0, "p2": 1.0})
+@component(ports={"p1": float, "p2": float}, amplitude_param="I", holomorphic=True, ac_source_stamp={"p1": -1.0, "p2": 1.0})
 def CurrentSource(signals: Signals, I: float = 0.0) -> PhysicsReturn:
     """Constant current source."""
     return {"p1": I, "p2": -I}, {}
@@ -357,8 +352,8 @@ def _source_value(
 
 
 @source(
-    ports=("p1", "p2"),
-    states=("i_src",),
+    ports={"p1": float, "p2": float},
+    states={"i_src": float},
     amplitude_param="source_scale",
     port_aliases=_PN_ALIASES,
     holomorphic=True,
@@ -413,7 +408,7 @@ def WaveformVoltageSource(
 
 
 @source(
-    ports=("p1", "p2"),
+    ports={"p1": float, "p2": float},
     amplitude_param="source_scale",
     port_aliases=_PN_ALIASES,
     holomorphic=True,
@@ -483,7 +478,7 @@ _remember_dc_override(WaveformCurrentSource)
 # ===========================================================================
 
 
-@component(ports=("p1", "p2"))
+@component(ports={"p1": float, "p2": float})
 def Diode(signals: Signals, Is: float = 1e-12, n: float = 1.0, Vt: float = 25.85e-3) -> PhysicsReturn:
     """Ideal diode using the Shockley equation ``I = Is * (exp(Vd / n*Vt) - 1)``.
 
@@ -503,7 +498,7 @@ def Diode(signals: Signals, Is: float = 1e-12, n: float = 1.0, Vt: float = 25.85
     return {"p1": i, "p2": -i}, {}
 
 
-@component(ports=("p1", "p2"))
+@component(ports={"p1": float, "p2": float})
 def ZenerDiode(
     signals: Signals,
     Vz: float = 5.0,
@@ -566,7 +561,7 @@ def _nmos_current(v_d: float, v_g: float, v_s: float, Kp: float, W: float, L: fl
     return jnp.where(vgs <= Vth, 0.0, jnp.where(vds < v_over, linear_current, sat_current))
 
 
-@component(ports=("d", "g", "s"))
+@component(ports={"d": float, "g": float, "s": float})
 def NMOS(
     signals: Signals,
     Kp: float = 2e-5,
@@ -592,7 +587,7 @@ def NMOS(
     return {"d": i_ds, "g": 0.0, "s": -i_ds}, {}
 
 
-@component(ports=("d", "g", "s"))
+@component(ports={"d": float, "g": float, "s": float})
 def PMOS(
     signals: Signals,
     Kp: float = 1e-5,
@@ -629,7 +624,7 @@ def PMOS(
     return {"d": -i_sd, "g": 0.0, "s": i_sd}, {}
 
 
-@component(ports=("d", "g", "s"))
+@component(ports={"d": float, "g": float, "s": float})
 def NMOSDynamic(
     signals: Signals,
     Kp: float = 2e-5,
@@ -725,7 +720,7 @@ def _junction_charge(v, Cj0, Vj, m) -> float:
     return jnp.where(v < v_thresh, q_normal, q_high)
 
 
-@component(ports=("c", "b", "e"))
+@component(ports={"c": float, "b": float, "e": float})
 def BJT_NPN(
     signals: Signals,
     Is: float = 1e-12,
@@ -766,7 +761,7 @@ def BJT_NPN(
     return {"c": i_c, "b": i_b, "e": i_e}, {}
 
 
-@component(ports=("c", "b", "e"))
+@component(ports={"c": float, "b": float, "e": float})
 def BJT_NPN_Dynamic(
     signals: Signals,
     Is: float = 1e-12,
@@ -861,7 +856,7 @@ def BJT_NPN_Dynamic(
 # ===========================================================================
 
 
-@component(ports=("out_p", "out_m", "ctrl_p", "ctrl_m"), states=("i_src",), holomorphic=True)
+@component(ports={"out_p": float, "out_m": float, "ctrl_p": float, "ctrl_m": float}, states={"i_src": float}, holomorphic=True)
 def VCVS(signals: Signals, A: float = 1.0) -> PhysicsReturn:
     """Voltage Controlled Voltage Source."""
     constraint = (signals.out_p - signals.out_m) - A * (signals.ctrl_p - signals.ctrl_m)
@@ -874,14 +869,14 @@ def VCVS(signals: Signals, A: float = 1.0) -> PhysicsReturn:
     }, {}
 
 
-@component(ports=("out_p", "out_m", "ctrl_p", "ctrl_m"), holomorphic=True)
+@component(ports={"out_p": float, "out_m": float, "ctrl_p": float, "ctrl_m": float}, holomorphic=True)
 def VCCS(signals: Signals, G: float = 0.0) -> PhysicsReturn:
     """Voltage Controlled Current Source."""
     i = G * (signals.ctrl_p - signals.ctrl_m)
     return {"out_p": i, "out_m": -i, "ctrl_p": 0.0, "ctrl_m": 0.0}, {}
 
 
-@component(ports=("out_p", "out_m", "in_p", "in_m"), states=("i_src",), holomorphic=True)
+@component(ports={"out_p": float, "out_m": float, "in_p": float, "in_m": float}, states={"i_src": float}, holomorphic=True)
 def IdealOpAmp(signals: Signals, A: float = 1e6) -> PhysicsReturn:
     """Ideal Op Amp."""
     constraint = (signals.out_p - signals.out_m) - A * (signals.in_p - signals.in_m)
@@ -894,7 +889,7 @@ def IdealOpAmp(signals: Signals, A: float = 1e6) -> PhysicsReturn:
     }, {}
 
 
-@component(ports=("p1", "p2", "cp", "cm"), holomorphic=True)
+@component(ports={"p1": float, "p2": float, "cp": float, "cm": float}, holomorphic=True)
 def VoltageControlledSwitch(signals: Signals, Ron: float = 1.0, Roff: float = 1e6, Vt: float = 0.0) -> PhysicsReturn:
     """Voltage Controlled Switch."""
     v_ctrl = signals.cp - signals.cm
@@ -909,7 +904,9 @@ def VoltageControlledSwitch(signals: Signals, Ron: float = 1.0, Roff: float = 1e
     return {"p1": i, "p2": -i, "cp": 0.0, "cm": 0.0}, {}
 
 
-@component(ports=("out_p", "out_m", "in_p", "in_m"), states=("i_src", "i_ctrl"), holomorphic=True)
+@component(
+    ports={"out_p": float, "out_m": float, "in_p": float, "in_m": float}, states={"i_src": float, "i_ctrl": float}, holomorphic=True
+)
 def CCVS(signals: Signals, R: float = 1.0) -> PhysicsReturn:
     """Current Controlled Voltage Source: V_out = R * i_ctrl, V_in = 0 (short)."""
     eq_in = signals.in_p - signals.in_m
@@ -924,7 +921,7 @@ def CCVS(signals: Signals, R: float = 1.0) -> PhysicsReturn:
     }, {}
 
 
-@component(ports=("out_p", "out_m", "in_p", "in_m"), states=("i_ctrl",), holomorphic=True)
+@component(ports={"out_p": float, "out_m": float, "in_p": float, "in_m": float}, states={"i_ctrl": float}, holomorphic=True)
 def CCCS(signals: Signals, alpha: float = 1.0) -> PhysicsReturn:
     """Current Controlled Current Source: I_out = alpha * i_ctrl, V_in = 0 (short)."""
     eq_in = signals.in_p - signals.in_m
